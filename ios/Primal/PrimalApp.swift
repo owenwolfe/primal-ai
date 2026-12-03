@@ -3,6 +3,8 @@ import SwiftUI
 @main
 struct PrimalApp: App {
     var body: some Scene {
-        WindowGroup { ScanView() }
+        WindowGroup {
+            ScanView().preferredColorScheme(.light)
+        }
     }
 }

@@ -3,27 +3,85 @@ import PhotosUI
 import SwiftUI
 
 enum PrimalStyle {
-    static let ink = Color(red: 0.14, green: 0.23, blue: 0.18)
-    static let paper = Color(red: 0.96, green: 0.95, blue: 0.91)
-    static let leaf = Color(red: 0.82, green: 0.91, blue: 0.56)
-    static let muted = Color(red: 0.36, green: 0.40, blue: 0.35)
+    static let ink = Color(white: 0.10)
+    static let canvas = Color(white: 0.84)
+    static let paper = Color(white: 0.96)
+    static let chrome = Color(white: 0.89)
+    static let muted = Color(white: 0.32)
+    static let rule = Color(white: 0.62)
+
+    static let body = Font.custom("Verdana", size: 14, relativeTo: .body)
+    static let small = Font.custom("Verdana", size: 12, relativeTo: .footnote)
+    static let button = Font.custom("Verdana-Bold", size: 14, relativeTo: .body)
+    static let utility = Font.custom("CourierNewPS-BoldMT", size: 12, relativeTo: .caption)
+    static let heading = Font.custom("Georgia-Bold", size: 30, relativeTo: .largeTitle)
 }
 
-struct PrimaryButton: View {
+struct PrimalButtonStyle: ButtonStyle {
+    var prominent = false
+    @Environment(\.isEnabled) private var isEnabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+        let dark = prominent && isEnabled
+        let highlight = dark ? Color(white: 0.42) : .white
+        let shadow = dark ? Color.black : PrimalStyle.rule
+
+        configuration.label
+            .font(PrimalStyle.button)
+            .multilineTextAlignment(.center)
+            .foregroundStyle(dark ? .white : isEnabled ? PrimalStyle.ink : PrimalStyle.muted)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(dark ? PrimalStyle.ink : isEnabled ? PrimalStyle.chrome : PrimalStyle.canvas)
+            .overlay(alignment: .top) {
+                Rectangle().fill(pressed ? shadow : highlight).frame(height: 2).padding(1)
+            }
+            .overlay(alignment: .leading) {
+                Rectangle().fill(pressed ? shadow : highlight).frame(width: 2).padding(1)
+            }
+            .overlay(alignment: .bottom) {
+                Rectangle().fill(pressed ? highlight : shadow).frame(height: 2).padding(1)
+            }
+            .overlay(alignment: .trailing) {
+                Rectangle().fill(pressed ? highlight : shadow).frame(width: 2).padding(1)
+            }
+            .overlay(Rectangle().strokeBorder(PrimalStyle.ink, lineWidth: 1))
+            .contentShape(Rectangle())
+    }
+}
+
+struct PrimalPanel<Content: View>: View {
     let title: String
     let icon: String
-    let action: () -> Void
+    var detail: String? = nil
+    @ViewBuilder let content: () -> Content
 
     var body: some View {
-        Button(action: action) {
-            Label(title, systemImage: icon)
-                .font(.headline)
-                .frame(maxWidth: .infinity, minHeight: 32)
-                .padding(12)
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Label(title, systemImage: icon)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: 4)
+                if let detail {
+                    Text(detail)
+                        .accessibilityLabel("\(detail) characters")
+                }
+            }
+            .font(PrimalStyle.utility)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(PrimalStyle.ink)
+
+            content()
+                .padding(14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(PrimalStyle.paper)
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(PrimalStyle.paper)
-        .background(PrimalStyle.ink, in: RoundedRectangle(cornerRadius: 18))
+        .overlay(Rectangle().strokeBorder(PrimalStyle.ink, lineWidth: 1))
     }
 }
 
@@ -48,50 +106,55 @@ struct ScanView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    brand
-                    if let result = model.result {
-                        ResultView(result: result)
-                        PrimaryButton(title: "Scan another label", icon: "camera") { model.reset() }
-                            .accessibilityIdentifier("newScan")
-                        Button("Edit this ingredient list") { model.editIngredients() }
-                            .frame(maxWidth: .infinity)
-                    } else {
-                        introduction
-                        captureControls
-                        ingredientEditor
-                        if model.isBusy || importingPhoto {
-                            HStack(spacing: 12) {
-                                ProgressView().tint(PrimalStyle.ink)
-                                Text(importingPhoto ? "Opening your photo…" : model.progress)
-                                    .font(.subheadline)
+            ScrollViewReader { scroll in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 16) {
+                        brand.id("masthead")
+                        if let result = model.result {
+                            ResultView(result: result)
+                            Button("Scan another label", systemImage: "camera") { model.reset() }
+                                .buttonStyle(PrimalButtonStyle(prominent: true))
+                                .accessibilityIdentifier("newScan")
+                            Button("Edit this ingredient list", systemImage: "pencil") { model.editIngredients() }
+                                .buttonStyle(PrimalButtonStyle())
+                        } else {
+                            captureControls
+                            ingredientEditor
+                            if model.isBusy || importingPhoto {
+                                HStack(spacing: 10) {
+                                    ProgressView().tint(PrimalStyle.ink)
+                                    Text(importingPhoto ? "Opening your photo…" : model.progress)
+                                        .font(PrimalStyle.small)
+                                }
+                                .accessibilityElement(children: .combine)
                             }
-                            .accessibilityElement(children: .combine)
+                            Button("Understand this label", systemImage: "arrow.right") {
+                                editingText = false
+                                model.evaluate(server: apiBaseURL)
+                            }
+                            .buttonStyle(PrimalButtonStyle(prominent: true))
+                            .accessibilityIdentifier("evaluateLabel")
+                            .disabled(model.isBusy || importingPhoto || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+                            Text("Photos stay on your phone. Only the ingredient text you confirm is sent for evaluation.")
+                                .font(PrimalStyle.small)
+                                .foregroundStyle(PrimalStyle.muted)
                         }
-                        PrimaryButton(title: "Understand this label", icon: "arrow.up.right") {
-                            editingText = false
-                            model.evaluate(server: apiBaseURL)
-                        }
-                        .accessibilityIdentifier("evaluateLabel")
-                        .disabled(model.isBusy || importingPhoto || model.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .opacity(model.isBusy || importingPhoto || model.text.isEmpty ? 0.5 : 1)
-                        Text("Your photo stays on your phone. Only the ingredient text you confirm is sent for evaluation.")
-                            .font(.footnote).foregroundStyle(PrimalStyle.muted)
                     }
+                    .padding(16)
+                    .frame(maxWidth: 600)
+                    .frame(maxWidth: .infinity)
                 }
-                .padding(24)
-                .frame(maxWidth: 640)
-                .frame(maxWidth: .infinity)
+                .onChange(of: model.result != nil) { _, _ in
+                    scroll.scrollTo("masthead", anchor: .top)
+                }
             }
-            .background(PrimalStyle.paper.ignoresSafeArea())
+            .background(PrimalStyle.canvas.ignoresSafeArea())
             .foregroundStyle(PrimalStyle.ink)
             .tint(PrimalStyle.ink)
+            .font(PrimalStyle.body)
+            .toolbar(.hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Connection", systemImage: "slider.horizontal.3") { showingSettings = true }
-                        .disabled(model.isBusy || importingPhoto)
-                }
                 ToolbarItemGroup(placement: .keyboard) {
                     Spacer()
                     Button("Done") { editingText = false }
@@ -133,74 +196,98 @@ struct ScanView: View {
     }
 
     private var brand: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "leaf.fill")
-            Text("primal").font(.system(.title2, design: .rounded, weight: .bold))
-            Spacer()
-            Text("LABEL, MEET CLARITY").font(.caption2.weight(.semibold)).tracking(1.5)
-        }
-    }
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text("PRIMAL")
+                    .font(PrimalStyle.utility)
+                    .tracking(2)
+                Spacer(minLength: 4)
+                Button("Connection", systemImage: "gearshape") { showingSettings = true }
+                    .font(PrimalStyle.utility)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 44)
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(PrimalStyle.rule).frame(width: 1)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(model.isBusy || importingPhoto)
+            }
+            .padding(.leading, 14)
+            .background(PrimalStyle.chrome)
 
-    private var introduction: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("A little clarity.\nA better grocery run.")
-                .font(.system(.largeTitle, design: .serif)).fontWeight(.medium)
-                .fixedSize(horizontal: false, vertical: true)
-            Text("Start with the ingredients. We’ll help you understand what’s on the label, one ingredient at a time.")
-                .font(.body).foregroundStyle(PrimalStyle.muted)
-            Label("Whole-food preferences · Draft model", systemImage: "sparkle")
-                .font(.caption.weight(.medium)).padding(.horizontal, 12).padding(.vertical, 8)
-                .background(PrimalStyle.leaf, in: Capsule())
+            Rectangle().fill(PrimalStyle.ink).frame(height: 1)
+
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Ingredient Scanner")
+                        .font(PrimalStyle.heading)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Photograph a label or enter its ingredients to check them against the draft whole-food rules.")
+                        .font(PrimalStyle.small)
+                        .foregroundStyle(PrimalStyle.muted)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Image(systemName: "barcode")
+                    .font(.system(size: 42, weight: .regular))
+                    .accessibilityHidden(true)
+            }
+            .padding(14)
+            .background(PrimalStyle.paper)
         }
+        .overlay(Rectangle().strokeBorder(PrimalStyle.ink, lineWidth: 1))
     }
 
     private var captureControls: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack {
-                Text("01").font(.caption.monospaced()).foregroundStyle(PrimalStyle.muted)
-                Text("Get the ingredient list").font(.headline)
+        PrimalPanel(title: "GET THE LABEL", icon: "camera") {
+            VStack(alignment: .leading, spacing: 8) {
+                Button("Photograph a label", systemImage: "camera.viewfinder") {
+                    Task { await openCamera() }
+                }
+                .buttonStyle(PrimalButtonStyle(prominent: true))
+
+                PhotosPicker(selection: $photo, matching: .images) {
+                    Label("Choose a photo", systemImage: "photo.on.rectangle")
+                }
+                .buttonStyle(PrimalButtonStyle())
             }
-            PrimaryButton(title: "Photograph a label", icon: "camera.viewfinder") {
-                Task { await openCamera() }
-            }
-            PhotosPicker(selection: $photo, matching: .images) {
-                Label("Choose a photo", systemImage: "photo.on.rectangle")
-                    .font(.subheadline.weight(.semibold)).frame(maxWidth: .infinity, minHeight: 44)
-            }
-            Text("Use the ingredient list, not just the nutrition panel. You can also type it below.")
-                .font(.footnote).foregroundStyle(PrimalStyle.muted)
         }
-        .padding(20).background(.white.opacity(0.65), in: RoundedRectangle(cornerRadius: 24))
         .disabled(model.isBusy || importingPhoto)
     }
 
     private var ingredientEditor: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("02").font(.caption.monospaced()).foregroundStyle(PrimalStyle.muted)
-                Text("Check the text").font(.headline)
-                Spacer()
-                Text("\(model.text.count)/8000").font(.caption.monospacedDigit())
-                    .foregroundStyle(model.text.count > 8000 ? .red : PrimalStyle.muted)
-            }
-            Text("Keep only the full ingredient list. Separate ingredients with commas; correct anything the camera missed.")
-                .font(.footnote).foregroundStyle(PrimalStyle.muted)
-            TextEditor(text: $model.text)
-                .frame(minHeight: 180).padding(10).scrollContentBackground(.hidden)
-                .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                .overlay(RoundedRectangle(cornerRadius: 16).stroke(PrimalStyle.ink.opacity(0.15)))
-                .focused($editingText)
-                .accessibilityLabel("Ingredient list")
-                .accessibilityIdentifier("ingredientText")
-                .accessibilityHint("Review and correct recognized text before submitting")
-                .disabled(model.isBusy || importingPhoto)
-            if model.text.isEmpty {
-                Button("Try an example: oats, almonds, honey", systemImage: "text.badge.plus") {
-                    model.text = "oats, almonds, honey"
+        PrimalPanel(title: "INGREDIENT LIST", icon: "text.alignleft", detail: "\(model.text.count)/8000") {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Enter the full ingredient list, separated by commas. Correct any text the camera missed.")
+                    .font(PrimalStyle.small)
+                    .foregroundStyle(PrimalStyle.muted)
+
+                TextEditor(text: $model.text)
+                    .font(PrimalStyle.body)
+                    .frame(minHeight: 118)
+                    .padding(6)
+                    .scrollContentBackground(.hidden)
+                    .background(.white)
+                    .overlay(Rectangle().strokeBorder(PrimalStyle.ink, lineWidth: editingText ? 2 : 1))
+                    .focused($editingText)
+                    .accessibilityLabel("Ingredient list")
+                    .accessibilityIdentifier("ingredientText")
+                    .accessibilityHint("Review and correct recognized text before submitting")
+                    .disabled(model.isBusy || importingPhoto)
+
+                if model.text.count > 8000 {
+                    Label("The ingredient list exceeds 8,000 characters.", systemImage: "exclamationmark.square")
+                        .font(PrimalStyle.small)
                 }
-                .accessibilityIdentifier("exampleLabel")
-                .font(.footnote)
-                .disabled(model.isBusy || importingPhoto)
+
+                if model.text.isEmpty {
+                    Button("Try an example: oats, almonds, honey", systemImage: "text.badge.plus") {
+                        model.text = "oats, almonds, honey"
+                    }
+                    .buttonStyle(PrimalButtonStyle())
+                    .accessibilityIdentifier("exampleLabel")
+                    .disabled(model.isBusy || importingPhoto)
+                }
             }
         }
     }
@@ -226,30 +313,53 @@ struct ConnectionView: View {
     @State private var draft = ""
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section("Backend address") {
-                    TextField("https://your-api.example.com", text: $draft)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
-                        .keyboardType(.URL).accessibilityLabel("API base URL")
-                    Text("Use the root address of your Django server. Text you submit is sent to this address.")
-                        .font(.footnote)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                PrimalPanel(title: "CONNECTION", icon: "gearshape") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Backend address")
+                            .font(PrimalStyle.button)
+                        TextField("https://your-api.example.com", text: $draft)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .accessibilityLabel("API base URL")
+                            .padding(10)
+                            .frame(minHeight: 44)
+                            .background(.white)
+                            .overlay(Rectangle().strokeBorder(PrimalStyle.ink, lineWidth: 1))
+                        Text("Use the root address of your Django server. Text you submit is sent to this address.")
+                            .font(PrimalStyle.small)
+                            .foregroundStyle(PrimalStyle.muted)
+                    }
                 }
-                Section("Privacy") {
-                    Text("Photos and recognized text are kept only in the active scan. There are no accounts or saved scan history. The API address is saved on this device.")
-                    Text("The draft model describes ingredient preferences, not medical advice or allergen safety.")
+
+                PrimalPanel(title: "PRIVACY", icon: "lock") {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Photos and recognized text are kept only in the active scan. There are no accounts or saved scan history. The API address is saved on this device.")
+                        Text("The draft model describes ingredient preferences, not medical advice or allergen safety.")
+                    }
+                    .font(PrimalStyle.small)
                 }
+
+                Button("Save") {
+                    server = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+                    dismiss()
+                }
+                .buttonStyle(PrimalButtonStyle(prominent: true))
+                .disabled(APIClient.validatedURL(draft) == nil)
+
+                Button("Cancel") { dismiss() }
+                    .buttonStyle(PrimalButtonStyle())
             }
-            .navigationTitle("Connection")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") { server = draft.trimmingCharacters(in: .whitespacesAndNewlines); dismiss() }
-                        .disabled(APIClient.validatedURL(draft) == nil)
-                }
-            }
-            .onAppear { draft = server }
+            .padding(16)
+            .frame(maxWidth: 600)
+            .frame(maxWidth: .infinity)
         }
+        .background(PrimalStyle.canvas.ignoresSafeArea())
+        .foregroundStyle(PrimalStyle.ink)
+        .font(PrimalStyle.body)
         .tint(PrimalStyle.ink)
+        .onAppear { draft = server }
     }
 }
