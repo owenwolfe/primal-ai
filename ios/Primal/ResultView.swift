@@ -4,51 +4,69 @@ struct ResultView: View {
     let result: Evaluation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 18) {
-                Label(result.status == "complete" ? "YOUR LABEL, EXPLAINED" : "INCOMPLETE MATCH",
-                      systemImage: result.rating == "aligned" ? "leaf" : "text.magnifyingglass")
-                    .font(.caption.weight(.semibold)).tracking(1)
-                Text(result.title).font(.system(.largeTitle, design: .serif))
-                    .accessibilityIdentifier("resultTitle")
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(summary).font(.body)
-                Text("Rules: \(result.rulesVersion)").font(.caption.monospaced())
-            }
-            .padding(24).frame(maxWidth: .infinity, alignment: .leading)
-            .background(PrimalStyle.leaf, in: RoundedRectangle(cornerRadius: 24))
-
-            Text("Inside the ingredient list").font(.title2.weight(.semibold))
-            VStack(spacing: 0) {
-                ForEach(result.findings) { finding in
-                    DisclosureGroup {
-                        VStack(alignment: .leading, spacing: 12) {
-                            Text(finding.explanation)
-                            Text(finding.basis == "preference" ? "Basis: draft product preference" : "Basis: no matching rule")
-                                .font(.caption).foregroundStyle(PrimalStyle.muted)
-                        }
-                        .padding(.vertical, 12)
-                    } label: {
-                        HStack(alignment: .top, spacing: 12) {
-                            Image(systemName: finding.isAligned ? "checkmark.circle" : "magnifyingglass.circle")
-                                .font(.title3).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(finding.label).font(.headline)
-                                Text(finding.categoryTitle).font(.caption).foregroundStyle(PrimalStyle.muted)
-                            }
-                        }
-                        .padding(.vertical, 12)
-                    }
-                    if finding.id != result.findings.last?.id { Divider() }
+        VStack(alignment: .leading, spacing: 16) {
+            PrimalPanel(
+                title: result.status == "complete" ? "LABEL REPORT" : "INCOMPLETE MATCH",
+                icon: "doc.text"
+            ) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(result.title)
+                        .font(PrimalStyle.heading)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("resultTitle")
+                    Text(summary)
+                    Text("Rules: \(result.rulesVersion)")
+                        .font(PrimalStyle.utility)
+                        .foregroundStyle(PrimalStyle.muted)
                 }
             }
-            .padding(.horizontal, 18).background(.white.opacity(0.7), in: RoundedRectangle(cornerRadius: 20))
 
-            DisclosureGroup("How this result works") {
-                Text(result.methodology).font(.subheadline).padding(.vertical, 12)
+            PrimalPanel(title: "INGREDIENT FINDINGS", icon: "list.bullet") {
+                VStack(spacing: 0) {
+                    ForEach(result.findings) { finding in
+                        DisclosureGroup {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(finding.explanation)
+                                Text(finding.basis == "preference" ? "Basis: draft product preference" : "Basis: no matching rule")
+                                    .font(PrimalStyle.small)
+                                    .foregroundStyle(PrimalStyle.muted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(.bottom, 12)
+                        } label: {
+                            Label {
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(finding.label).font(PrimalStyle.button)
+                                    Text(finding.categoryTitle)
+                                        .font(PrimalStyle.small)
+                                        .foregroundStyle(PrimalStyle.muted)
+                                }
+                            } icon: {
+                                Image(systemName: finding.isAligned ? "checkmark.square" : "questionmark.square")
+                                    .accessibilityHidden(true)
+                            }
+                            .padding(.vertical, 9)
+                            .frame(minHeight: 44)
+                        }
+                        if finding.id != result.findings.last?.id {
+                            Rectangle().fill(PrimalStyle.rule).frame(height: 1)
+                        }
+                    }
+                }
             }
-            Text(result.notice).font(.footnote).foregroundStyle(PrimalStyle.muted)
+
+            PrimalPanel(title: "ABOUT THE REPORT", icon: "info.square") {
+                VStack(alignment: .leading, spacing: 10) {
+                    DisclosureGroup("How this result works") {
+                        Text(result.methodology).padding(.vertical, 10)
+                    }
+                    Text(result.notice)
+                        .font(PrimalStyle.small)
+                        .foregroundStyle(PrimalStyle.muted)
+                }
+            }
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var summary: String {
